@@ -1,0 +1,152 @@
+{
+  "CustomCNN": {
+    "AnnualCrop": {
+      "precision": 0.954954954954955,
+      "recall": 0.4711111111111111,
+      "f1-score": 0.6309523809523809,
+      "support": 450.0
+    },
+    "Forest": {
+      "precision": 0.8955916473317865,
+      "recall": 0.8577777777777778,
+      "f1-score": 0.8762769580022701,
+      "support": 450.0
+    },
+    "HerbaceousVegetation": {
+      "precision": 0.8187134502923976,
+      "recall": 0.3111111111111111,
+      "f1-score": 0.45088566827697263,
+      "support": 450.0
+    },
+    "Highway": {
+      "precision": 0.3102836879432624,
+      "recall": 0.4666666666666667,
+      "f1-score": 0.37273695420660274,
+      "support": 375.0
+    },
+    "Industrial": {
+      "precision": 0.8427672955974843,
+      "recall": 0.35733333333333334,
+      "f1-score": 0.50187265917603,
+      "support": 375.0
+    },
+    "Pasture": {
+      "precision": 0.7463235294117647,
+      "recall": 0.6766666666666666,
+      "f1-score": 0.7097902097902098,
+      "support": 300.0
+    },
+    "PermanentCrop": {
+      "precision": 0.4788273615635179,
+      "recall": 0.392,
+      "f1-score": 0.4310850439882698,
+      "support": 375.0
+    },
+    "Residential": {
+      "precision": 0.3368580060422961,
+      "recall": 0.9911111111111112,
+      "f1-score": 0.5028184892897407,
+      "support": 450.0
+    },
+    "River": {
+      "precision": 0.5720164609053497,
+      "recall": 0.37066666666666664,
+      "f1-score": 0.44983818770226536,
+      "support": 375.0
+    },
+    "SeaLake": {
+      "precision": 0.9495798319327731,
+      "recall": 0.7533333333333333,
+      "f1-score": 0.8401486988847584,
+      "support": 450.0
+    },
+    "accuracy": 0.5730864197530864,
+    "macro avg": {
+      "precision": 0.6905916225975587,
+      "recall": 0.5647777777777777,
+      "f1-score": 0.57664052502695,
+      "support": 4050.0
+    },
+    "weighted avg": {
+      "precision": 0.698869546130007,
+      "recall": 0.5730864197530864,
+      "f1-score": 0.5819133006845076,
+      "support": 4050.0
+    }
+  },
+  "MobileNetV2": {
+    "AnnualCrop": {
+      "precision": 0.9483146067415731,
+      "recall": 0.9377777777777778,
+      "f1-score": 0.9430167597765363,
+      "support": 450.0
+    },
+    "Forest": {
+      "precision": 0.958963282937365,
+      "recall": 0.9866666666666667,
+      "f1-score": 0.9726177437020811,
+      "support": 450.0
+    },
+    "HerbaceousVegetation": {
+      "precision": 0.934640522875817,
+      "recall": 0.9533333333333334,
+      "f1-score": 0.9438943894389439,
+      "support": 450.0
+    },
+    "Highway": {
+      "precision": 0.8918205804749341,
+      "recall": 0.9013333333333333,
+      "f1-score": 0.896551724137931,
+      "support": 375.0
+    },
+    "Industrial": {
+      "precision": 0.9312977099236641,
+      "recall": 0.976,
+      "f1-score": 0.953125,
+      "support": 375.0
+    },
+    "Pasture": {
+      "precision": 0.939799331103679,
+      "recall": 0.9366666666666666,
+      "f1-score": 0.9382303839732888,
+      "support": 300.0
+    },
+    "PermanentCrop": {
+      "precision": 0.9320113314447592,
+      "recall": 0.8773333333333333,
+      "f1-score": 0.9038461538461539,
+      "support": 375.0
+    },
+    "Residential": {
+      "precision": 0.9666666666666667,
+      "recall": 0.9666666666666667,
+      "f1-score": 0.9666666666666667,
+      "support": 450.0
+    },
+    "River": {
+      "precision": 0.9262295081967213,
+      "recall": 0.904,
+      "f1-score": 0.9149797570850202,
+      "support": 375.0
+    },
+    "SeaLake": {
+      "precision": 0.9864559819413092,
+      "recall": 0.9711111111111111,
+      "f1-score": 0.9787234042553191,
+      "support": 450.0
+    },
+    "accuracy": 0.9432098765432099,
+    "macro avg": {
+      "precision": 0.941619952230649,
+      "recall": 0.941088888888889,
+      "f1-score": 0.9411651982881942,
+      "support": 4050.0
+    },
+    "weighted avg": {
+      "precision": 0.9432636915109536,
+      "recall": 0.9432098765432099,
+      "f1-score": 0.9430546017458512,
+      "support": 4050.0
+    }
+  }
+}

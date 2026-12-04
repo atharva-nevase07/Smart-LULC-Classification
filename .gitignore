@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.venv/
+venv/
+
+# Large raw dataset & archives (download via scripts/download_dataset.py)
+data/raw/
+data/processed/
+*.zip
+*.part
+
+# OS & IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

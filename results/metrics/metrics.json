@@ -1,0 +1,18 @@
+{
+  "CustomCNN": {
+    "accuracy": 0.5731,
+    "precision": 0.6989,
+    "recall": 0.5731,
+    "f1_score": 0.5819,
+    "epoch": 3,
+    "test_samples": 4050
+  },
+  "MobileNetV2": {
+    "accuracy": 0.9432,
+    "precision": 0.9433,
+    "recall": 0.9432,
+    "f1_score": 0.9431,
+    "epoch": 3,
+    "test_samples": 4050
+  }
+}
