@@ -125,6 +125,7 @@ def predict_image(
     model, class_names = load_trained_model(model_name, device=device)
 
     agreements = []
+    patch_agreement = 1.0
     with torch.no_grad():
         if high_res_map_mode:
             cropped = center_crop_to_square(to_rgb(image))
@@ -134,6 +135,10 @@ def predict_image(
                 probs_for_patch, agreement = _predict_tta(model, patch, device)
                 patch_probs.append(probs_for_patch)
                 agreements.append(agreement)
+            # A single averaged score can hide a map made of several different
+            # land-cover types. Track whether the four areas agree as well.
+            patch_labels = [int(p.argmax().item()) for p in patch_probs]
+            patch_agreement = max(patch_labels.count(label) for label in set(patch_labels)) / len(patch_labels)
             probs = torch.stack(patch_probs, dim=0).mean(dim=0).cpu()
         else:
             probs, agreement = _predict_tta(model, to_rgb(image), device)
@@ -146,6 +151,10 @@ def predict_image(
     uncertain = (
         top3[0]["confidence"] < CONFIDENCE_THRESHOLD
         or consistency < TTA_CONSISTENCY_THRESHOLD * 100
+        or (high_res_map_mode and patch_agreement < 0.75)
+        # CustomCNN is a weak baseline in this project (57.3% test accuracy).
+        # Do not present its confident guesses as reliable results.
+        or model_name == "CustomCNN"
     )
     return {
         "model": model_name,
@@ -156,5 +165,6 @@ def predict_image(
         "high_res_map_mode": high_res_map_mode,
         "uncertain": uncertain,
         "tta_consistency": consistency,
+        "patch_agreement": round(patch_agreement * 100.0, 2),
         "display_class": "Mixed / Uncertain Land Cover" if uncertain else top3[0]["class"],
     }

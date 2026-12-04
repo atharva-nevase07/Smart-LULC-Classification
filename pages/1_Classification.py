@@ -112,10 +112,15 @@ with left_col:
         inference_image = None
 
     st.subheader("2. Select Model")
+    # Keep both trained models available while defaulting to the stronger one.
+    model_options = [name for name in ["MobileNetV2", "CustomCNN"] if name in avail]
+    if not model_options:
+        model_options = ["MobileNetV2"]
     selected_model = st.selectbox(
         "Model Architecture",
-        ["MobileNetV2", "CustomCNN"],
-        help="Prefer MobileNetV2 for accurate EuroSAT predictions. CustomCNN is a lighter baseline.",
+        model_options,
+        format_func=lambda name: "MobileNetV2 (94.3% EuroSAT test accuracy)" if name == "MobileNetV2" else "CustomCNN (57.3% EuroSAT test accuracy)",
+        help="MobileNetV2 is recommended (94.3% EuroSAT test accuracy); CustomCNN is available as a lighter baseline (57.3%).",
     )
     if selected_model not in avail:
         st.info(f"Status: **{selected_model}** checkpoint not found (Model Not Trained).")
@@ -150,12 +155,6 @@ with right_col:
                     high_res_map_mode=high_res_map_mode,
                 )
                 st.success(f"Prediction Status: **{result['status']}**")
-                if result["uncertain"]:
-                    st.warning(
-                        "Mixed / Uncertain Land Cover — the score is low or the prediction changes across flipped views. "
-                        "Treat the class as a suggestion and review the alternatives or crop a more homogeneous area."
-                    )
-
                 c1, c2, c3 = st.columns(3)
                 with c1:
                     render_metric_card("Predicted Land Cover", result["display_class"])
@@ -170,7 +169,7 @@ with right_col:
 
                 st.caption(
                     f"*(Softmax score: {result['confidence']:.2f}%; flip-view agreement: {result['tta_consistency']:.0f}%. "
-                    "Neither is a guarantee of correctness, especially for imagery unlike EuroSAT.)*"
+                    f"Patch agreement: {result['patch_agreement']:.0f}%. These are not guarantees of correctness; the models were trained on EuroSAT satellite tiles, so Google Maps screenshots may be out of domain.)*"
                 )
 
                 top3_df = pd.DataFrame(
