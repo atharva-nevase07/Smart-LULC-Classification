@@ -14,7 +14,15 @@ from src.config import (
     MOBILENET_CHECKPOINT_PATH,
 )
 from src.models import CustomCNN, build_mobilenet_v2
-from src.preprocessing import preprocess_pil_image
+from src.preprocessing import (
+    center_crop_to_square,
+    preprocess_pil_image,
+    split_into_quadrants,
+    to_rgb,
+)
+
+CONFIDENCE_THRESHOLD = 60.0
+TTA_CONSISTENCY_THRESHOLD = 0.67
 
 SUPPORTED_EXTENSIONS = {".jpg", ".jpeg", ".png"}
 
@@ -76,29 +84,77 @@ def validate_and_open_image(file_obj_or_path) -> Image.Image:
         raise ValueError(f"Invalid or corrupted image file: {exc}") from exc
 
 
-def predict_image(
-    image: Image.Image,
-    model_name: str,
-    device: torch.device = DEVICE,
-) -> Dict[str, Any]:
-    """Run actual model inference on a PIL image and return top-3 predictions."""
-    model, class_names = load_trained_model(model_name, device=device)
-    tensor = preprocess_pil_image(image).to(device)
-
-    with torch.no_grad():
-        logits = model(tensor)
-        probs = F.softmax(logits, dim=1).squeeze(0).cpu()
-
+def _probs_to_top3(probs: torch.Tensor, class_names: List[str]) -> List[Dict[str, Any]]:
     top_probs, top_idxs = torch.topk(probs, k=min(3, len(class_names)))
-    top3 = [
+    return [
         {"class": class_names[int(idx)], "confidence": round(float(prob) * 100.0, 2)}
         for prob, idx in zip(top_probs, top_idxs)
     ]
 
+
+def _predict_tta(model: torch.nn.Module, image: Image.Image, device: torch.device):
+    """Average class probabilities across identity and flip views; return agreement too."""
+    views = (
+        image,
+        image.transpose(Image.Transpose.FLIP_LEFT_RIGHT),
+        image.transpose(Image.Transpose.FLIP_TOP_BOTTOM),
+    )
+    probabilities = []
+    for view in views:
+        tensor = preprocess_pil_image(view).to(device)
+        probabilities.append(F.softmax(model(tensor), dim=1).squeeze(0))
+    stacked = torch.stack(probabilities)
+    agreement = float((stacked.argmax(dim=1) == stacked.mean(dim=0).argmax()).float().mean().item())
+    return stacked.mean(dim=0), agreement
+
+
+def predict_image(
+    image: Image.Image,
+    model_name: str,
+    device: torch.device = DEVICE,
+    high_res_map_mode: bool = False,
+) -> Dict[str, Any]:
+    """
+    Run model inference on a PIL image and return top-3 predictions.
+
+    Default mode uses a single preprocessed image (ideal for local EuroSAT samples).
+    When high_res_map_mode is True, the square center-crop is split into 4 quadrants,
+    each is classified independently, and softmax probabilities are averaged to better
+    handle mixed land cover in wide Google Maps screenshots.
+    """
+    model, class_names = load_trained_model(model_name, device=device)
+
+    agreements = []
+    with torch.no_grad():
+        if high_res_map_mode:
+            cropped = center_crop_to_square(to_rgb(image))
+            patches = split_into_quadrants(cropped)
+            patch_probs = []
+            for patch in patches:
+                probs_for_patch, agreement = _predict_tta(model, patch, device)
+                patch_probs.append(probs_for_patch)
+                agreements.append(agreement)
+            probs = torch.stack(patch_probs, dim=0).mean(dim=0).cpu()
+        else:
+            probs, agreement = _predict_tta(model, to_rgb(image), device)
+            agreements.append(agreement)
+            probs = probs.cpu()
+
+    top3 = _probs_to_top3(probs, class_names)
+
+    consistency = round(100.0 * sum(agreements) / max(len(agreements), 1), 2)
+    uncertain = (
+        top3[0]["confidence"] < CONFIDENCE_THRESHOLD
+        or consistency < TTA_CONSISTENCY_THRESHOLD * 100
+    )
     return {
         "model": model_name,
         "predicted_class": top3[0]["class"],
         "confidence": top3[0]["confidence"],
         "top3": top3,
         "status": "Success",
+        "high_res_map_mode": high_res_map_mode,
+        "uncertain": uncertain,
+        "tta_consistency": consistency,
+        "display_class": "Mixed / Uncertain Land Cover" if uncertain else top3[0]["class"],
     }

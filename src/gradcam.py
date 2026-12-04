@@ -12,7 +12,7 @@ import torch.nn.functional as F
 
 from src.config import DEVICE, IMAGE_SIZE
 from src.inference import load_trained_model
-from src.preprocessing import preprocess_pil_image
+from src.preprocessing import prepare_map_image, preprocess_pil_image
 
 
 class MobileNetGradCAM:
@@ -75,12 +75,26 @@ def generate_gradcam_visuals(image: Image.Image, device: torch.device = DEVICE) 
     using the trained MobileNetV2 model.
     """
     model, class_names = load_trained_model("MobileNetV2", device=device)
-    rgb_img = image.convert("RGB").resize((IMAGE_SIZE, IMAGE_SIZE))
-    tensor = preprocess_pil_image(rgb_img).to(device)
+    # Keep framing and normalization identical to the classification page.
+    rgb_img, model_input = prepare_map_image(image, image_size=IMAGE_SIZE)
+    tensor = preprocess_pil_image(model_input).to(device)
+
+    # Select the explained class using the same flip-averaged prediction strategy
+    # used by classification, then explain that class on the unflipped crop.
+    tta_tensors = [
+        tensor,
+        preprocess_pil_image(model_input.transpose(Image.Transpose.FLIP_LEFT_RIGHT)).to(device),
+        preprocess_pil_image(model_input.transpose(Image.Transpose.FLIP_TOP_BOTTOM)).to(device),
+    ]
+    with torch.no_grad():
+        tta_probs = torch.stack([F.softmax(model(view), dim=1).squeeze(0) for view in tta_tensors])
+        mean_probs = tta_probs.mean(dim=0)
+        predicted_idx = int(mean_probs.argmax().item())
+        tta_consistency = float((tta_probs.argmax(dim=1) == predicted_idx).float().mean().item() * 100.0)
 
     gradcam = MobileNetGradCAM(model)
     try:
-        res = gradcam.generate(tensor)
+        res = gradcam.generate(tensor, class_idx=predicted_idx)
     finally:
         gradcam.remove_hooks()
 
@@ -88,7 +102,8 @@ def generate_gradcam_visuals(image: Image.Image, device: torch.device = DEVICE) 
     colormap = matplotlib.colormaps["jet"]
     heatmap_rgba = colormap(cam)
     heatmap_rgb = (heatmap_rgba[:, :, :3] * 255).astype(np.uint8)
-    heatmap_pil = Image.fromarray(heatmap_rgb)
+    heatmap_pil = Image.fromarray(heatmap_rgb).resize(rgb_img.size, Image.Resampling.BILINEAR)
+    heatmap_rgb = np.asarray(heatmap_pil).astype(np.uint8)
 
     orig_np = np.array(rgb_img).astype(np.float32)
     overlay_np = (0.55 * orig_np + 0.45 * heatmap_rgb.astype(np.float32)).clip(0, 255).astype(np.uint8)
@@ -99,5 +114,7 @@ def generate_gradcam_visuals(image: Image.Image, device: torch.device = DEVICE) 
         "heatmap": heatmap_pil,
         "overlay": overlay_pil,
         "predicted_class": class_names[res["class_idx"]],
-        "confidence": res["confidence"],
+        "confidence": round(float(mean_probs[predicted_idx].item()) * 100.0, 2),
+        "tta_consistency": round(tta_consistency, 2),
+        "uncertain": float(mean_probs[predicted_idx].item()) < 0.60 or tta_consistency < 67.0,
     }

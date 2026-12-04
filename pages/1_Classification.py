@@ -8,15 +8,20 @@ from pathlib import Path
 import pandas as pd
 import plotly.express as px
 import streamlit as st
+try:
+    from streamlit_cropper import st_cropper
+except ImportError:
+    st_cropper = None
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.config import EUROSAT_CLASSES
+from src.config import EUROSAT_CLASSES, METRICS_JSON_PATH
 from src.dataset import find_eurosat_root
 from src.inference import get_available_models, predict_image, validate_and_open_image
 from src.ui import apply_custom_theme, get_plotly_dark_layout, render_metric_card, render_page_header
+from src.utils import load_json
 
 st.set_page_config(page_title="SMART LULC | Image Classification", page_icon="🔍", layout="wide")
 apply_custom_theme()
@@ -44,6 +49,10 @@ with left_col:
         "Upload Satellite Image",
         type=["jpg", "jpeg", "png"],
         help="Supported formats: JPG, JPEG, PNG",
+    )
+    st.info(
+        "Tip: For Google Maps screenshots, turn off map labels/POIs and upload a "
+        "square crop of the area of interest for best EuroSAT-style results."
     )
 
     sample_choice_path = None
@@ -79,12 +88,52 @@ with left_col:
             st.error(f"Could not open sample image: {exc}")
 
     if pil_image is not None:
-        st.image(pil_image, caption=f"Preview: {image_label}", use_container_width=True)
+        crop_mode = st.radio(
+            "Image framing",
+            ["Center square crop", "Interactive square crop"],
+            horizontal=True,
+            help="Square framing preserves satellite proportions. Interactive crop requires streamlit-cropper.",
+        )
+        if crop_mode == "Interactive square crop" and st_cropper is not None:
+            inference_image = st_cropper(
+                pil_image,
+                realtime_update=True,
+                box_color="#00A6FF",
+                aspect_ratio=(1, 1),
+                return_type="image",
+            )
+        else:
+            from src.preprocessing import center_crop_to_square
+            inference_image = center_crop_to_square(pil_image)
+            if crop_mode == "Interactive square crop":
+                st.info("Interactive cropper is not installed; using the center square crop. Install with `pip install streamlit-cropper` to enable it.")
+        st.image(inference_image, caption=f"Square preview: {image_label}", use_container_width=True)
+    else:
+        inference_image = None
 
     st.subheader("2. Select Model")
-    selected_model = st.selectbox("Model Architecture", ["MobileNetV2", "CustomCNN"])
+    selected_model = st.selectbox(
+        "Model Architecture",
+        ["MobileNetV2", "CustomCNN"],
+        help="Prefer MobileNetV2 for accurate EuroSAT predictions. CustomCNN is a lighter baseline.",
+    )
     if selected_model not in avail:
         st.info(f"Status: **{selected_model}** checkpoint not found (Model Not Trained).")
+    else:
+        metrics = load_json(METRICS_JSON_PATH) if METRICS_JSON_PATH.exists() else {}
+        model_metrics = metrics.get(selected_model, {})
+        test_acc = model_metrics.get("accuracy")
+        if test_acc is not None:
+            st.caption(f"Test accuracy for **{selected_model}**: **{test_acc * 100:.1f}%**")
+    high_res_map_mode = st.checkbox(
+        "High-Res Map Mode (2x2 Patch Prediction)",
+        value=False,
+        help=(
+            "Splits the selected square crop into 4 quadrants, applies horizontal and vertical flip test-time augmentation to each patch, "
+            "and averages softmax probabilities. Useful for mixed land cover in "
+            "wide Google Maps screenshots. Leave off for local EuroSAT samples."
+        ),
+    )
 
     predict_clicked = st.button("🚀 Predict Land Cover", use_container_width=True)
 
@@ -95,12 +144,21 @@ with right_col:
             st.error("Please upload a valid JPG, JPEG, or PNG image first.")
         else:
             try:
-                result = predict_image(pil_image, model_name=selected_model)
+                result = predict_image(
+                    inference_image,
+                    model_name=selected_model,
+                    high_res_map_mode=high_res_map_mode,
+                )
                 st.success(f"Prediction Status: **{result['status']}**")
+                if result["uncertain"]:
+                    st.warning(
+                        "Mixed / Uncertain Land Cover — the score is low or the prediction changes across flipped views. "
+                        "Treat the class as a suggestion and review the alternatives or crop a more homogeneous area."
+                    )
 
                 c1, c2, c3 = st.columns(3)
                 with c1:
-                    render_metric_card("Predicted Land Cover", result["predicted_class"])
+                    render_metric_card("Predicted Land Cover", result["display_class"])
                 with c2:
                     render_metric_card(
                         "Confidence Score",
@@ -111,7 +169,8 @@ with right_col:
                     render_metric_card("Selected Model", result["model"])
 
                 st.caption(
-                    "*(Note: Confidence is the model's softmax output score, not a guaranteed probability of correctness.)*"
+                    f"*(Softmax score: {result['confidence']:.2f}%; flip-view agreement: {result['tta_consistency']:.0f}%. "
+                    "Neither is a guarantee of correctness, especially for imagery unlike EuroSAT.)*"
                 )
 
                 top3_df = pd.DataFrame(
@@ -145,7 +204,7 @@ with right_col:
                         "Timestamp": datetime.now().strftime("%H:%M:%S"),
                         "Image": image_label,
                         "Model": result["model"],
-                        "Predicted Class": result["predicted_class"],
+                        "Predicted Class": result["display_class"],
                         "Confidence (%)": f"{result['confidence']:.2f}%",
                     },
                 )

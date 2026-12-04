@@ -53,6 +53,12 @@ if image_bytes is not None:
             with st.spinner("Computing gradients and Grad-CAM heatmap..."):
                 res = generate_gradcam_visuals(pil_img)
 
+            if res["uncertain"]:
+                st.warning(
+                    "Treat this result as uncertain: the score is low or the predicted class changes "
+                    "across flipped views. Grad-CAM shows influential image regions; it does not verify that the class is correct."
+                )
+
             c1, c2 = st.columns(2)
             with c1:
                 render_metric_card("Predicted Land Cover", res["predicted_class"])
@@ -74,6 +80,7 @@ if image_bytes is not None:
             st.markdown("### Interpretation")
             st.info(
                 f"MobileNetV2 predicted **{res['predicted_class']}** ({res['confidence']:.2f}% softmax score). "
+                f"Flip-view agreement: **{res['tta_consistency']:.0f}%**. "
                 "In the Grad-CAM overlay, **red and yellow regions** highlight the image areas that had the "
                 "strongest positive influence on this prediction, while **blue regions** had minimal influence."
             )
